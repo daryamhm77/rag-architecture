@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: rag-lab
+    folder: RAG Infra Lab
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
