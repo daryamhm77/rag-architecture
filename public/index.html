@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Infra Lab</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e4e7ec;
+    --accent: #3b5bdb; --ok: #2b8a3e; --warn: #e67700; --err: #c92a2a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1f26; --ink: #e6e8eb; --muted: #98a2b3; --line: #2b323c; --accent: #748ffc; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.7 system-ui, Tahoma, "Vazirmatn", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 20px 24px 8px; max-width: 1100px; margin: auto; }
+  h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { max-width: 1100px; margin: auto; padding: 12px 24px 40px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .wide { grid-column: 1 / -1; }
+  h2 { margin: 0 0 10px; font-size: 16px; }
+  label { display: block; color: var(--muted); font-size: 13px; margin: 8px 0 4px; }
+  input, textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+  textarea { min-height: 110px; resize: vertical; }
+  button { padding: 8px 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; margin-top: 10px; }
+  button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .archs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .arch { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .arch.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .arch b { display: block; }
+  .arch small { color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-left: 6px; }
+  .dot.up { background: var(--ok); } .dot.down { background: var(--err); }
+  .answer { white-space: pre-wrap; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 8px; padding: 12px; min-height: 48px; }
+  .source { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px; }
+  .source .meta { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .bars { display: grid; gap: 6px; margin-top: 10px; }
+  .bar { display: grid; grid-template-columns: 80px 1fr 80px; gap: 8px; align-items: center; font-size: 13px; }
+  .bar span:first-child { color: var(--muted); }
+  .bar .track { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--accent); }
+  .bar span:last-child { font-family: var(--mono); direction: ltr; text-align: left; }
+  .log { font-family: var(--mono); font-size: 12px; direction: ltr; text-align: left; white-space: pre-wrap; color: var(--muted); max-height: 160px; overflow: auto; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 20px; direction: ltr; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } .archs { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>RAG Infra Lab</h1>
+  <p>مقایسه‌ی سه معماری زیرساخت هوش مصنوعی روی یک سیستم پرسش‌وپاسخ (RAG)</p>
+</header>
+<main>
+  <section class="card wide">
+    <h2>۱. انتخاب معماری</h2>
+    <div class="archs" id="archs"></div>
+    <div class="row" style="margin-top:10px" id="health"></div>
+  </section>
+
+  <section class="card">
+    <h2>۲. افزودن سند</h2>
+    <label for="file">فایل (txt, md, pdf)</label>
+    <input type="file" id="file" accept=".txt,.md,.markdown,.pdf">
+    <label for="title">یا متن را اینجا بچسبانید — عنوان</label>
+    <input id="title" placeholder="مثلاً: جزوه‌ی جلسه‌ی ۳">
+    <label for="text">متن</label>
+    <textarea id="text"></textarea>
+    <div class="row">
+      <button id="ingest">ایندکس کن</button>
+      <button class="secondary" id="reset">پاک کردن همه‌ی اسناد</button>
+      <span class="pill" id="stats">—</span>
+    </div>
+    <div class="log" id="ingestLog"></div>
+  </section>
+
+  <section class="card">
+    <h2>۳. پرسش</h2>
+    <label for="question">سؤال</label>
+    <textarea id="question" style="min-height:70px" placeholder="مثلاً: تفاوت معماری Edge و Cloud چیست؟"></textarea>
+    <div class="row">
+      <label for="topk" style="margin:0">تعداد منابع</label>
+      <input id="topk" type="number" min="1" max="20" value="4" style="width:70px">
+      <button id="ask">بپرس</button>
+      <button class="secondary" id="search">فقط جست‌وجو (بدون LLM)</button>
+    </div>
+    <label>پاسخ</label>
+    <div class="answer" id="answer"></div>
+    <div class="bars" id="timings"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>منابع بازیابی‌شده</h2>
+    <div id="sources"><span style="color:var(--muted)">هنوز سؤالی پرسیده نشده.</span></div>
+  </section>
+</main>
+
+<script>
+const ARCHS = [
+  { id: 'monolith', port: 3001, name: 'Monolith', desc: 'همه‌چیز در یک سرویس' },
+  { id: 'queue', port: 3002, name: 'Event-driven', desc: 'صف Redis/BullMQ + worker' },
+  { id: 'microservice', port: 3003, name: 'Microservices', desc: 'Gateway + Retrieval (TCP)' },
+];
+const STAGE_LABELS = { chunk: 'تقسیم', embed: 'Embedding', store: 'ذخیره', search: 'جست‌وجو', generate: 'تولید پاسخ', total: 'کل' };
+const POLL_MS = 1000;
+const $ = (id) => document.getElementById(id);
+const host = location.hostname || 'localhost';
+let current = ARCHS.find((a) => String(a.port) === location.port) ?? ARCHS[0];
+
+const base = () => `${location.protocol === 'file:' ? 'http:' : location.protocol}//${host}:${current.port}`;
+
+async function api(path, options = {}) {
+  const res = await fetch(base() + path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || `HTTP ${res.status}`);
+  return body;
+}
+const postJson = (path, data) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = String(s);
+  return div.innerHTML;
+}
+
+function renderArchs() {
+  $('archs').innerHTML = ARCHS.map((a) => `
+    <div class="arch ${a.id === current.id ? 'active' : ''}" data-id="${a.id}">
+      <b><span class="dot" id="dot-${a.id}"></span>${a.name}</b>
+      <small>${a.desc} · :${a.port}</small>
+    </div>`).join('');
+  document.querySelectorAll('.arch').forEach((el) => el.addEventListener('click', () => {
+    current = ARCHS.find((a) => a.id === el.dataset.id);
+    renderArchs(); refreshHealth();
+  }));
+  ARCHS.forEach(async (a) => {
+    try {
+      await fetch(`http://${host}:${a.port}/health`);
+      $(`dot-${a.id}`).classList.add('up');
+    } catch { $(`dot-${a.id}`).classList.add('down'); }
+  });
+}
+
+async function refreshHealth() {
+  try {
+    const h = await api('/health');
+    $('health').innerHTML = ['arch', 'vectorStore', 'embedding', 'llm', 'collection']
+      .map((k) => `<span class="pill">${k}: ${escapeHtml(h[k])}</span>`).join('');
+    const s = await api('/stats');
+    $('stats').textContent = `${s.chunks} chunks · ${s.store}`;
+  } catch (e) {
+    $('health').innerHTML = `<span class="pill" style="color:var(--err)">${escapeHtml(e.message)} — سرویس ${current.name} در دسترس نیست</span>`;
+    $('stats').textContent = '—';
+  }
+}
+
+function renderTimings(timings) {
+  const entries = Object.entries(timings || {});
+  const max = Math.max(...entries.map(([, v]) => v), 1);
+  $('timings').innerHTML = entries.map(([k, v]) => `
+    <div class="bar"><span>${STAGE_LABELS[k] ?? k}</span>
+      <div class="track"><div class="fill" style="width:${(v / max) * 100}%"></div></div>
+      <span>${v.toFixed(1)} ms</span></div>`).join('');
+}
+
+function renderSources(hits) {
+  $('sources').innerHTML = hits.length ? hits.map((h, i) => `
+    <div class="source"><div class="meta">[${i + 1}] ${escapeHtml(h.title)} · chunk ${h.chunkIndex} · score ${h.score.toFixed(3)}</div>
+    ${escapeHtml(h.content)}</div>`).join('') : '<span style="color:var(--muted)">منبعی پیدا نشد.</span>';
+}
+
+function log(line) { $('ingestLog').textContent = `${new Date().toLocaleTimeString()}  ${line}\n` + $('ingestLog').textContent; }
+
+async function pollJob(jobId) {
+  const job = await api(`/jobs/${jobId}`);
+  log(`job ${jobId}: ${job.state}`);
+  if (job.state === 'completed') { log(`✓ ${job.result.chunks} chunks · ${job.result.timings.total} ms (در worker)`); refreshHealth(); return; }
+  if (job.state === 'failed') { log(`✗ ${job.failedReason}`); return; }
+  setTimeout(() => pollJob(jobId), POLL_MS);
+}
+
+async function withBusy(button, fn) {
+  button.disabled = true;
+  try { await fn(); } catch (e) { alert(e.message); } finally { button.disabled = false; }
+}
+
+$('ingest').addEventListener('click', (ev) => withBusy(ev.target, async () => {
+  const file = $('file').files[0];
+  const started = performance.now();
+  let result;
+  if (file) {
+    const form = new FormData();
+    form.append('file', file);
+    result = await api('/documents', { method: 'POST', body: form });
+  } else {
+    result = await postJson('/documents', { title: $('title').value, text: $('text').value });
+  }
+  const ms = (performance.now() - started).toFixed(0);
+  if (result.status === 'queued') {
+    log(`در صف قرار گرفت (job ${result.jobId}) — پاسخ API در ${ms} ms`);
+    pollJob(result.jobId);
+  } else {
+    log(`✓ "${result.title}" → ${result.chunks} chunks در ${ms} ms`);
+    refreshHealth();
+  }
+  $('file').value = '';
+}));
+
+$('reset').addEventListener('click', (ev) => withBusy(ev.target, async () => {
+  if (!confirm(`همه‌ی اسناد معماری ${current.name} پاک شود؟`)) return;
+  await api('/documents', { method: 'DELETE' });
+  log('همه‌ی اسناد پاک شد');
+  refreshHealth();
+}));
+
+$('ask').addEventListener('click', (ev) => withBusy(ev.target, async () => {
+  $('answer').textContent = '…';
+  const r = await postJson('/ask', { question: $('question').value, topK: Number($('topk').value) });
+  $('answer').textContent = `${r.answer}\n\n— ${r.model}`;
+  renderTimings(r.timings); renderSources(r.sources);
+}));
+
+$('search').addEventListener('click', (ev) => withBusy(ev.target, async () => {
+  const r = await postJson('/search', { query: $('question').value, topK: Number($('topk').value) });
+  $('answer').textContent = '(فقط بازیابی — LLM فراخوانی نشد)';
+  renderTimings(r.timings); renderSources(r.hits);
+}));
+
+renderArchs();
+refreshHealth();
+</script>
+</body>
+</html>

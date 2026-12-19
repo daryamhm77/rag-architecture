@@ -1,0 +1,79 @@
+// Unit tests for the provider-independent parts. Run with: npm test (builds first).
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { chunkText } from '../dist/rag/chunker.js';
+import { fakeEmbeddings } from '../dist/rag/embeddings/embedding.provider.js';
+import { memoryStore } from '../dist/rag/vector-store/memory.store.js';
+import { cosineSimilarity } from '../dist/rag/vector-store/vector-store.js';
+import { buildPrompt } from '../dist/rag/llm/answer.service.js';
+import { parseAskBody, parseIngestBody } from '../dist/api/validation.js';
+
+describe('chunkText', () => {
+  it('keeps short text in one chunk', () => {
+    assert.deepEqual(chunkText('Hello world. Second sentence.', { size: 100, overlap: 10 }), ['Hello world. Second sentence.']);
+  });
+
+  it('splits on English and Persian sentence ends and respects the size limit', () => {
+    const text = Array.from({ length: 30 }, (_, i) => (i % 2 ? `جمله‌ی شماره ${i} است؟` : `Sentence number ${i}.`)).join(' ');
+    const chunks = chunkText(text, { size: 120, overlap: 20 });
+    assert.ok(chunks.length > 1);
+    chunks.forEach((c) => assert.ok(c.length <= 120 + 20, `chunk too long: ${c.length}`));
+  });
+
+  it('repeats the tail of the previous chunk (overlap)', () => {
+    const chunks = chunkText('Alpha beta gamma. Delta epsilon zeta. Eta theta iota.', { size: 40, overlap: 15 });
+    assert.ok(chunks.length >= 2);
+    assert.ok(chunks[1].includes('gamma') || chunks[1].includes('zeta'));
+  });
+
+  it('hard-splits a segment longer than one chunk', () => {
+    const chunks = chunkText('x'.repeat(250), { size: 100, overlap: 0 });
+    assert.deepEqual(chunks.map((c) => c.length), [100, 100, 50]);
+  });
+
+  it('rejects overlap >= size', () => {
+    assert.throws(() => chunkText('abc', { size: 10, overlap: 10 }));
+  });
+});
+
+describe('fake embeddings + memory store', () => {
+  it('produces normalized vectors of a fixed size', async () => {
+    const [v] = await fakeEmbeddings(64).embed(['vector database']);
+    assert.equal(v.length, 64);
+    assert.ok(Math.abs(Math.hypot(...v) - 1) < 1e-9);
+  });
+
+  it('retrieves the most similar chunk first', async () => {
+    const embed = fakeEmbeddings();
+    const store = memoryStore();
+    const texts = ['GPU clusters train large models', 'Redis queues decouple workers', 'پایگاه داده برداری'];
+    const vectors = await embed.embed(texts);
+    await store.upsert('t', texts.map((content, i) => ({
+      id: String(i), documentId: 'd', title: 't', chunkIndex: i, content, embedding: vectors[i],
+    })));
+    const [query] = await embed.embed(['which queues decouple workers?']);
+    const hits = await store.search('t', query, 2);
+    assert.equal(hits[0].content, 'Redis queues decouple workers');
+    assert.equal(await store.count('t'), 3);
+    await store.reset('t');
+    assert.equal(await store.count('t'), 0);
+  });
+
+  it('cosine similarity of identical vectors is 1', () => {
+    assert.equal(cosineSimilarity([1, 2, 3], [1, 2, 3]).toFixed(6), '1.000000');
+  });
+});
+
+describe('prompt and validation', () => {
+  it('numbers the passages so the model can cite them', () => {
+    const [, user] = buildPrompt('q?', [{ id: '1', documentId: 'd', title: 'T', chunkIndex: 0, content: 'ctx', score: 1 }]);
+    assert.match(user.content, /\[1\] \(T\) ctx/);
+  });
+
+  it('validates request bodies', () => {
+    assert.throws(() => parseAskBody({ question: '' }));
+    assert.throws(() => parseAskBody({ question: 'x', topK: 99 }));
+    assert.equal(parseAskBody({ question: ' hi ' }).question, 'hi');
+    assert.equal(parseIngestBody({ text: 'abc' }).title, 'untitled');
+  });
+});
