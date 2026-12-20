@@ -139,7 +139,8 @@ export class AskPipeline {
         total: roundMs(performance.now() - start),
       },
     };
-    if (this.cache.enabled) this.cache.store(retrieved.vector, options.question, options.topK, answer);
+    // A request that opts out of the cache neither reads nor writes it, so a no-cache benchmark leaves it untouched.
+    if (options.useCache && this.cache.enabled) this.cache.store(retrieved.vector, options.question, options.topK, answer);
     return answer;
   }
 }
