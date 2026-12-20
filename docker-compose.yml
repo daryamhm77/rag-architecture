@@ -1,12 +1,30 @@
-# RAG Infra Lab — the whole stack with one command:
-#   docker compose up -d --build
+# RAG Infra Lab — laptop-friendly: only what you ask for runs.
+#
+#   docker compose up -d --build                         # base: Monolith, Queue, Microservices (TCP)
+#   docker compose --profile stream up -d                # + Kafka (Redpanda) event streaming
+#   docker compose --profile grpc up -d                  # + gRPC gateway
+#   docker compose --profile monitoring up -d            # + Prometheus and Grafana
+#   docker compose --profile qdrant up -d                # + Qdrant (then VECTOR_STORE=qdrant)
+#   docker compose --profile full up -d --build          # everything (needs ~4 GB free RAM)
+#   docker compose down                                  # stop everything (keeps data)
+#
 # Ollama runs on the host (it uses the Mac GPU there); containers reach it at host.docker.internal.
+# Every container has a memory limit so the whole lab cannot starve the laptop.
+
+x-limits: &small
+  mem_limit: 256m
+  cpus: 0.5
 
 x-app: &app
   build: .
+  image: rag-infra-lab:latest
   restart: unless-stopped
+  mem_limit: 384m
+  cpus: 1.0
   extra_hosts:
     - "host.docker.internal:host-gateway"
+  volumes:
+    - ./results:/app/results
   environment: &app-env
     EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
     EMBEDDING_BASE_URL: ${DOCKER_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
@@ -16,41 +34,79 @@ x-app: &app
     LLM_BASE_URL: ${DOCKER_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
     LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
     LLM_API_KEY: ${LLM_API_KEY:-ollama}
+    LLM_PRICE_INPUT_PER_M: ${LLM_PRICE_INPUT_PER_M:-0}
+    LLM_PRICE_OUTPUT_PER_M: ${LLM_PRICE_OUTPUT_PER_M:-0}
+    LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-none}
+    LLM_FALLBACK_BASE_URL: ${DOCKER_LLM_FALLBACK_BASE_URL:-http://host.docker.internal:11434/v1}
+    LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-qwen2.5:3b}
+    LLM_FALLBACK_API_KEY: ${LLM_FALLBACK_API_KEY:-ollama}
     FAKE_LLM_DELAY_MS: ${FAKE_LLM_DELAY_MS:-0}
+    FAKE_LLM_TOKEN_DELAY_MS: ${FAKE_LLM_TOKEN_DELAY_MS:-0}
     VECTOR_STORE: ${VECTOR_STORE:-pgvector}
     DATABASE_URL: postgres://rag:rag@postgres:5432/rag
     QDRANT_URL: http://qdrant:6333
     REDIS_HOST: redis
     RETRIEVAL_HOST: retrieval
+    KAFKA_BROKERS: redpanda:9092
+    CACHE_ENABLED: ${CACHE_ENABLED:-true}
+    API_KEYS: ${API_KEYS:-}
+    RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-0}
+    RESULTS_DIR: /app/results
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
-    qdrant: { condition: service_started }
 
 services:
   # ── Infrastructure ───────────────────────────────────────────────
   postgres:
     image: pgvector/pgvector:pg17
+    <<: *small
+    mem_limit: 512m
     environment: { POSTGRES_USER: rag, POSTGRES_PASSWORD: rag, POSTGRES_DB: rag }
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U rag"]
-      interval: 5s
+      interval: 10s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    <<: *small
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
       retries: 10
 
   qdrant:
     image: qdrant/qdrant:latest
+    profiles: [qdrant, full]
+    <<: *small
+    mem_limit: 512m
     ports: ["6333:6333"]
     volumes: [qdrantdata:/qdrant/storage]
 
-  redis:
-    image: redis:7-alpine
-    ports: ["6379:6379"]
+  redpanda:
+    # Kafka-compatible broker in one small process (no ZooKeeper, no JVM).
+    image: redpandadata/redpanda:latest
+    profiles: [stream, full]
+    mem_limit: 768m
+    cpus: 1.0
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --overprovisioned
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      retries: 10
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 10s
+      retries: 15
 
   # ── Architecture 1: Monolith ─────────────────────────────────────
   monolith:
@@ -58,7 +114,7 @@ services:
     command: ["node", "dist/main.js", "--arch=monolith"]
     ports: ["3001:3001"]
 
-  # ── Architecture 2: Event-driven (API + queue + workers) ─────────
+  # ── Architecture 2a: Event-driven, task queue (BullMQ on Redis) ──
   queue-api:
     <<: *app
     command: ["node", "dist/main.js", "--arch=queue"]
@@ -71,24 +127,56 @@ services:
       <<: *app-env
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
     deploy:
-      replicas: ${WORKER_REPLICAS:-2}
+      replicas: ${WORKER_REPLICAS:-1}
+
+  # ── Architecture 2b: Event-driven, event stream (Kafka) ──────────
+  stream-api:
+    <<: *app
+    profiles: [stream, full]
+    command: ["node", "dist/main.js", "--arch=stream"]
+    ports: ["3006:3006"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  stream-worker:
+    <<: *app
+    profiles: [stream, full]
+    command: ["node", "dist/stream-worker.main.js"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
 
   # ── Architecture 3: Microservices (gateway + retrieval service) ──
+  retrieval:
+    <<: *app
+    command: ["node", "dist/retrieval.main.js"]
+    ports: ["3005:3005"]
+
   gateway:
     <<: *app
     command: ["node", "dist/main.js", "--arch=microservice"]
     ports: ["3003:3003"]
     depends_on: [retrieval]
 
-  retrieval:
+  grpc-gateway:
     <<: *app
-    command: ["node", "dist/retrieval.main.js"]
-    ports: ["3005:3005"]
+    profiles: [grpc, full]
+    command: ["node", "dist/main.js", "--arch=grpc"]
+    ports: ["3007:3007"]
+    depends_on: [retrieval]
 
   # ── Observability ────────────────────────────────────────────────
   prometheus:
     image: prom/prometheus:latest
-    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-lifecycle"]
+    profiles: [monitoring, full]
+    <<: *small
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+      - --web.enable-lifecycle
     volumes: ["./infra/prometheus/${PROMETHEUS_CONFIG:-prometheus.yml}:/etc/prometheus/prometheus.yml:ro"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -96,10 +184,14 @@ services:
 
   grafana:
     image: grafana/grafana:latest
+    profiles: [monitoring, full]
+    <<: *small
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
