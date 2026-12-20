@@ -1,6 +1,6 @@
 # Scrapes Node processes running on the host (`npm run start:all`, development mode).
 global:
-  scrape_interval: 5s
+  scrape_interval: 15s
 
 scrape_configs:
   - job_name: rag-host
@@ -11,3 +11,6 @@ scrape_configs:
           - host.docker.internal:3003
           - host.docker.internal:3004
           - host.docker.internal:3005
+          - host.docker.internal:3006
+          - host.docker.internal:3007
+          - host.docker.internal:3008

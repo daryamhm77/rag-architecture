@@ -1,7 +1,9 @@
-# Scrapes the containers started by `docker compose up` (default mode).
-# DNS discovery finds every replica, e.g. all worker containers.
+# Scrapes the containers started by `docker compose` (default mode).
+# DNS discovery finds every replica, e.g. all worker containers; a service whose
+# profile is not running simply has no targets.
+# 15 s keeps CPU low on a laptop and is still fine-grained for a 30-60 s benchmark.
 global:
-  scrape_interval: 5s
+  scrape_interval: 15s
 
 scrape_configs:
   - job_name: monolith
@@ -14,3 +16,9 @@ scrape_configs:
     dns_sd_configs: [{ names: [gateway], type: A, port: 3003 }]
   - job_name: retrieval
     dns_sd_configs: [{ names: [retrieval], type: A, port: 3005 }]
+  - job_name: stream-api
+    dns_sd_configs: [{ names: [stream-api], type: A, port: 3006 }]
+  - job_name: grpc-gateway
+    dns_sd_configs: [{ names: [grpc-gateway], type: A, port: 3007 }]
+  - job_name: stream-worker
+    dns_sd_configs: [{ names: [stream-worker], type: A, port: 3008 }]

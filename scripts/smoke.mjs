@@ -6,10 +6,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const HOST = process.env.BENCH_HOST ?? 'localhost';
+const API_KEY = process.env.BENCH_API_KEY ?? '';
 const ARCHS = [
   { id: 'monolith', port: 3001 },
   { id: 'queue', port: 3002 },
+  { id: 'stream', port: 3006 },
   { id: 'microservice', port: 3003 },
+  { id: 'grpc', port: 3007 },
 ];
 const DOC = {
   title: 'smoke-test',
@@ -20,7 +23,7 @@ const MAX_POLLS = 120;
 async function call(arch, path, body, method = body ? 'POST' : 'GET') {
   const res = await fetch(`http://${HOST}:${arch.port}${path}`, {
     method,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(API_KEY ? { 'x-api-key': API_KEY } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
