@@ -21,7 +21,8 @@
     "start:stream": "node dist/main.js --arch=stream",
     "start:stream-worker": "node dist/stream-worker.main.js",
     "start:grpc": "node dist/main.js --arch=grpc",
-    "build:server": "tsc -p tsconfig.build.json"
+    "build:server": "tsc -p tsconfig.build.json",
+    "eval": "node scripts/eval.mjs"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",

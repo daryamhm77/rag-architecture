@@ -1,0 +1,29 @@
+{
+  "description": "Questions over docs/sample with the document that answers each one, and keywords a correct answer should contain. Used by scripts/eval.mjs to measure retrieval quality (Recall@k, MRR) and answer quality (keyword coverage, LLM-judged faithfulness).",
+  "questions": [
+    { "id": "q01", "question": "چرا GPU برای آموزش مدل‌های یادگیری عمیق مناسب است؟", "expected": ["01-ai-infrastructure.md", "05-gpu-training.md"], "keywords": ["موازی", "هسته"] },
+    { "id": "q02", "question": "NPU چیست و کجا استفاده می‌شود؟", "expected": ["01-ai-infrastructure.md"], "keywords": ["موبایل", "عصبی"] },
+    { "id": "q03", "question": "در شبکه‌ی آموزش توزیع‌شده چرا InfiniBand مهم است؟", "expected": ["01-ai-infrastructure.md", "05-gpu-training.md"], "keywords": ["گرادیان", "تأخیر"] },
+    { "id": "q04", "question": "معایب معماری یکپارچه (Monolithic) چیست؟", "expected": ["02-deployment-architectures.md"], "keywords": ["مقیاس", "کند"] },
+    { "id": "q05", "question": "در معماری رویدادمحور worker چه نقشی دارد؟", "expected": ["02-deployment-architectures.md"], "keywords": ["صف", "worker"] },
+    { "id": "q06", "question": "Kafka و RabbitMQ در کدام معماری استفاده می‌شوند؟", "expected": ["02-deployment-architectures.md"], "keywords": ["رویدادمحور", "صف"] },
+    { "id": "q07", "question": "سرویس‌ها در معماری میکروسرویس با چه پروتکل‌هایی ارتباط دارند؟", "expected": ["02-deployment-architectures.md"], "keywords": ["gRPC", "HTTP"] },
+    { "id": "q08", "question": "مشکل شروع سرد در معماری بدون سرور چیست؟", "expected": ["02-deployment-architectures.md"], "keywords": ["cold start", "سرد"] },
+    { "id": "q09", "question": "مزایای Edge AI نسبت به ابر چیست؟", "expected": ["02-deployment-architectures.md"], "keywords": ["تأخیر", "حریم خصوصی"] },
+    { "id": "q10", "question": "معماری ترکیبی Hybrid چگونه از لبه و ابر استفاده می‌کند؟", "expected": ["02-deployment-architectures.md"], "keywords": ["embedding", "ابر"] },
+    { "id": "q11", "question": "RAG چگونه احتمال پاسخ‌های ساختگی را کم می‌کند؟", "expected": ["03-rag.md"], "keywords": ["بازیابی", "hallucination"] },
+    { "id": "q12", "question": "چرا متن با هم‌پوشانی به chunk تقسیم می‌شود؟", "expected": ["03-rag.md"], "keywords": ["هم‌پوشانی", "مرز"] },
+    { "id": "q13", "question": "کندترین بخش یک سیستم RAG کدام است؟", "expected": ["03-rag.md"], "keywords": ["مدل زبانی", "تولید"] },
+    { "id": "q14", "question": "برای مقایسه‌ی معماری‌های RAG چه معیارهایی اندازه‌گیری می‌شود؟", "expected": ["03-rag.md"], "keywords": ["تأخیر", "توان عملیاتی"] },
+    { "id": "q15", "question": "رانش داده یا data drift به چه معناست؟", "expected": ["04-mlops.md", "01-ai-infrastructure.md"], "keywords": ["توزیع", "آموزشی"] },
+    { "id": "q16", "question": "استقرار قناری canary در MLOps چیست؟", "expected": ["04-mlops.md"], "keywords": ["تدریج", "جایگزین"] },
+    { "id": "q17", "question": "DVC و MLflow برای چه کاری استفاده می‌شوند؟", "expected": ["04-mlops.md"], "keywords": ["نسخه", "رجیستری"] },
+    { "id": "q18", "question": "تفاوت موازی‌سازی داده و موازی‌سازی مدل چیست؟", "expected": ["05-gpu-training.md"], "keywords": ["GPU", "مدل"] },
+    { "id": "q19", "question": "All-Reduce در آموزش توزیع‌شده چه کاری انجام می‌دهد؟", "expected": ["05-gpu-training.md"], "keywords": ["گرادیان", "میانگین"] },
+    { "id": "q20", "question": "کوانتیزه‌سازی چه فایده‌ای دارد؟", "expected": ["05-gpu-training.md"], "keywords": ["حافظه", "لپ‌تاپ"] },
+    { "id": "q21", "question": "الگوریتم HNSW چگونه جست‌وجو را سریع می‌کند؟", "expected": ["06-vector-databases.md", "03-rag.md"], "keywords": ["گراف", "لایه"] },
+    { "id": "q22", "question": "شباهت کسینوسی چه چیزی را می‌سنجد؟", "expected": ["06-vector-databases.md"], "keywords": ["زاویه", "بردار"] },
+    { "id": "q23", "question": "مزیت pgvector نسبت به پایگاه‌داده‌ی برداری اختصاصی چیست؟", "expected": ["06-vector-databases.md"], "keywords": ["PostgreSQL", "تراکنش"] },
+    { "id": "q24", "question": "What is approximate nearest neighbor search?", "expected": ["06-vector-databases.md"], "keywords": ["ANN", "HNSW"] }
+  ]
+}
