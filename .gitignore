@@ -4,3 +4,4 @@ dist/
 results/*.json
 !results/.gitkeep
 .DS_Store
+public/

@@ -5,7 +5,7 @@
   "description": "RAG Infra Lab — comparing AI infrastructure architectures (monolith, event-driven, microservices) with NestJS",
   "license": "MIT",
   "scripts": {
-    "build": "npm run build:server",
+    "build": "npm run build:server && npm run build:web",
     "start:monolith": "node dist/main.js --arch=monolith",
     "start:queue": "node dist/main.js --arch=queue",
     "start:worker": "node dist/worker.main.js",
@@ -15,14 +15,16 @@
     "bench": "node scripts/bench.mjs",
     "smoke": "node scripts/smoke.mjs",
     "test": "npm run build:server && node --test \"test/**/*.test.mjs\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p web/tsconfig.json",
     "infra:up": "docker compose up -d postgres qdrant redis prometheus grafana",
     "infra:host": "PROMETHEUS_CONFIG=prometheus.host.yml docker compose up -d postgres qdrant redis prometheus grafana",
+    "eval": "node scripts/eval.mjs",
     "start:stream": "node dist/main.js --arch=stream",
     "start:stream-worker": "node dist/stream-worker.main.js",
     "start:grpc": "node dist/main.js --arch=grpc",
     "build:server": "tsc -p tsconfig.build.json",
-    "eval": "node scripts/eval.mjs"
+    "build:web": "vite build",
+    "web:dev": "vite"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
