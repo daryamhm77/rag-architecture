@@ -1,0 +1,68 @@
+// Contract of the retrieval microservice over gRPC (architecture "grpc").
+// The same operations are also served over Nest TCP (architecture "microservice"),
+// so the two transports are compared on identical work.
+syntax = "proto3";
+
+package rag;
+
+service Retrieval {
+  rpc Ingest (IngestRequest) returns (IngestResult);
+  rpc Embed (EmbedRequest) returns (EmbedResult);
+  rpc SearchByVector (VectorSearchRequest) returns (SearchHits);
+  rpc Stats (Empty) returns (StoreStats);
+  rpc Reset (Empty) returns (StoreStats);
+}
+
+message Empty {}
+
+message ChunkOptions {
+  int32 size = 1;
+  int32 overlap = 2;
+}
+
+message IngestRequest {
+  string title = 1;
+  string text = 2;
+  optional ChunkOptions chunking = 3;
+}
+
+message IngestResult {
+  string documentId = 1;
+  string title = 2;
+  int32 chunks = 3;
+  map<string, double> timings = 4;
+}
+
+message EmbedRequest {
+  string text = 1;
+}
+
+message EmbedResult {
+  repeated double vector = 1;
+  double ms = 2;
+}
+
+message VectorSearchRequest {
+  repeated double vector = 1;
+  int32 topK = 2;
+}
+
+message SearchHit {
+  string id = 1;
+  string documentId = 2;
+  string title = 3;
+  int32 chunkIndex = 4;
+  string content = 5;
+  double score = 6;
+}
+
+message SearchHits {
+  repeated SearchHit hits = 1;
+  double ms = 2;
+}
+
+message StoreStats {
+  string collection = 1;
+  string store = 2;
+  int32 chunks = 3;
+}

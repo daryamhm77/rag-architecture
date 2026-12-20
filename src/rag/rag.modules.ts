@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { createEmbeddingProvider, EMBEDDING_PROVIDER } from './embeddings/embedding.provider.js';
-import { AnswerService } from './llm/answer.service.js';
-import { createLlmProvider, LLM_PROVIDER } from './llm/llm.provider.js';
+import { LlmRouter } from './llm/llm.router.js';
 import { RagService } from './rag.service.js';
 import { createVectorStore, VECTOR_STORE } from './vector-store/index.js';
 
@@ -16,9 +15,9 @@ import { createVectorStore, VECTOR_STORE } from './vector-store/index.js';
 })
 export class RetrievalCoreModule {}
 
-/** LLM + AnswerService: whatever process writes the final answer imports this. */
+/** The LLM router (primary + fallback providers): whatever process writes the final answer imports this. */
 @Module({
-  providers: [{ provide: LLM_PROVIDER, useFactory: createLlmProvider }, AnswerService],
-  exports: [AnswerService],
+  providers: [LlmRouter],
+  exports: [LlmRouter],
 })
 export class GenerationModule {}

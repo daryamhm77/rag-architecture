@@ -14,6 +14,7 @@ const MS_PER_SECOND = 1000;
 const METRICS_PATH = '/metrics';
 const UNMATCHED_ROUTE = 'unmatched';
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
+const RESULTS_ROUTE = '/results';
 
 /** Records every HTTP request (except Prometheus scrapes) by route template and status. */
 function httpMetrics(metrics: MetricsService) {
@@ -47,6 +48,8 @@ export async function createHttpApp(
   app.enableCors();
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
   app.useStaticAssets(PUBLIC_DIR);
+  // Benchmark and evaluation reports, so the dashboard can chart them.
+  app.useStaticAssets(config.resultsDir, { prefix: RESULTS_ROUTE });
   app.use(httpMetrics(app.get(MetricsService)));
   app.useGlobalFilters(new AppErrorFilter());
   app.enableShutdownHooks();

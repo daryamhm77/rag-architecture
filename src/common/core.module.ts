@@ -1,6 +1,7 @@
 import { Controller, Get, Header, Inject, Module, type DynamicModule } from '@nestjs/common';
 import { config, describeProvider, type ArchMode, type ProcessRole } from '../config.js';
 import { MetricsService } from './metrics.service.js';
+import { Public } from './public.js';
 import { ARCH, COLLECTION, PROCESS_ROLE } from './tokens.js';
 
 export interface HealthInfo {
@@ -14,6 +15,7 @@ export interface HealthInfo {
 }
 
 @Controller()
+@Public()
 class CoreController {
   constructor(
     private readonly metrics: MetricsService,

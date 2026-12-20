@@ -1,12 +1,7 @@
-import { config } from '../config.js';
 import { InvalidInputError } from '../common/errors.js';
+import type { ChunkOptions } from './contracts.js';
 
-export interface ChunkOptions {
-  /** Target maximum characters per chunk; a chunk can exceed it by at most `overlap`. */
-  readonly size: number;
-  /** Characters of the previous chunk repeated at the start of the next one, so context is not cut mid-thought. */
-  readonly overlap: number;
-}
+export type { ChunkOptions };
 
 interface PackState {
   readonly chunks: readonly string[];
@@ -22,11 +17,6 @@ const NOT_FOUND = -1;
 // Splits "First sentence. Second one? سلام؟ دنیا" into 4 parts; "no-boundary-here" stays whole.
 // https://regex101.com/?flavor=javascript&regex=(%3F%3C%3D%5B.!%3F%D8%9F%D8%9B%5D)%5Cs%2B%7C%5Cn%7B2%2C%7D&flags=gmu&testString=First%20sentence.%20Second%20one%3F%20%D8%B3%D9%84%D8%A7%D9%85%D8%9F%20%D8%AF%D9%86%DB%8C%D8%A7%0Ano-boundary-here
 const SEGMENT_BOUNDARY = /(?<=[.!?؟؛])\s+|\n{2,}/u;
-
-const defaultOptions = (): ChunkOptions => ({
-  size: config.rag.chunkSize,
-  overlap: config.rag.chunkOverlap,
-});
 
 /** A segment longer than one chunk is cut into fixed-size pieces. */
 function hardSplit(segment: string, size: number): string[] {
@@ -62,9 +52,10 @@ function pack(segments: readonly string[], options: ChunkOptions): string[] {
 
 /**
  * Splits a document into overlapping chunks along sentence boundaries.
- * Works for both English and Persian punctuation.
+ * Works for both English and Persian punctuation. Pure (no config, no Node APIs),
+ * so the browser Edge AI mode reuses exactly the same chunking.
  */
-export function chunkText(text: string, options: ChunkOptions = defaultOptions()): string[] {
+export function chunkText(text: string, options: ChunkOptions): string[] {
   if (options.size < 1) throw new InvalidInputError('Chunk size must be positive');
   if (options.overlap >= options.size) throw new InvalidInputError('Chunk overlap must be smaller than chunk size');
   const segments = text
