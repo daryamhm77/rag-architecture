@@ -25,6 +25,8 @@ export const roundMs = (ms: number): number => Math.round(ms * MS_DECIMALS) / MS
 @Injectable()
 export class MetricsService {
   readonly registry = new Registry();
+  /** Shared by every latency histogram so they can be compared bucket for bucket. */
+  readonly latencyBuckets = exponentialBuckets(BUCKET_START_SECONDS, BUCKET_FACTOR, BUCKET_COUNT);
   readonly httpDuration: Histogram<'method' | 'route' | 'status'>;
   readonly stageDuration: Histogram<'stage'>;
   readonly ingestTotal: Counter<'status'>;
@@ -32,7 +34,7 @@ export class MetricsService {
   constructor(@Inject(PROCESS_ROLE) role: ProcessRole, @Inject(ARCH) arch: ArchMode) {
     this.registry.setDefaultLabels({ service: role, arch });
     collectDefaultMetrics({ register: this.registry });
-    const buckets = exponentialBuckets(BUCKET_START_SECONDS, BUCKET_FACTOR, BUCKET_COUNT);
+    const buckets = this.latencyBuckets;
     this.httpDuration = new Histogram({
       name: 'http_request_duration_seconds',
       help: 'HTTP request latency',
@@ -42,7 +44,7 @@ export class MetricsService {
     });
     this.stageDuration = new Histogram({
       name: 'rag_stage_duration_seconds',
-      help: 'Duration of each RAG pipeline stage (chunk, embed, store, search, generate, rpc)',
+      help: 'Duration of each RAG pipeline stage (chunk, embed, store, search, generate, cache, rpc)',
       labelNames: ['stage'],
       buckets,
       registers: [this.registry],

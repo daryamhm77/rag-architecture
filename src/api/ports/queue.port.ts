@@ -2,46 +2,45 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { Gauge } from 'prom-client';
-import { MetricsService } from '../../common/metrics.service.js';
+import { MetricsService, type Timed } from '../../common/metrics.service.js';
 import {
   INGEST_JOB,
   INGEST_QUEUE,
-  type AskResult,
   type IngestRequest,
   type IngestResponse,
   type IngestResult,
   type JobStatus,
-  type SearchRequest,
-  type SearchResult,
+  type SearchHit,
   type StoreStats,
 } from '../../rag/contracts.js';
-import { AnswerService } from '../../rag/llm/answer.service.js';
 import { isRecord } from '../../rag/openai-client.js';
 import { RagService } from '../../rag/rag.service.js';
-import type { RagGateway } from '../rag-gateway.js';
-import { askWith } from './local.gateway.js';
+import { localReads, type LocalReads, type RetrievalPort } from '../retrieval-port.js';
 
 const JOB_ATTEMPTS = 3;
 const BACKOFF_MS = 1000;
 const KEEP_FINISHED_JOBS = 1000;
 const QUEUE_STATES = ['waiting', 'active', 'completed', 'failed', 'delayed'] as const;
 
-const isIngestResult = (value: unknown): value is IngestResult =>
+export const isIngestResult = (value: unknown): value is IngestResult =>
   isRecord(value) && typeof value.documentId === 'string' && typeof value.chunks === 'number';
 
 /**
- * Event-driven: an upload only puts a job on a Redis queue and returns 202.
- * Separate worker processes do the slow chunk → embed → store work, so the
- * API stays fast under bursts and workers can be scaled independently.
+ * Event-driven (task queue): an upload only puts a job on a Redis queue and
+ * returns 202. Worker processes do the slow chunk → embed → store work, with
+ * retries, so the API stays fast under bursts and workers scale independently.
  */
 @Injectable()
-export class QueueRagGateway implements RagGateway, OnModuleInit {
+export class QueueRetrieval implements RetrievalPort, OnModuleInit {
+  private readonly reads: LocalReads;
+
   constructor(
     @InjectQueue(INGEST_QUEUE) private readonly queue: Queue<IngestRequest, IngestResult>,
     private readonly rag: RagService,
-    private readonly answers: AnswerService,
     private readonly metrics: MetricsService,
-  ) {}
+  ) {
+    this.reads = localReads(rag);
+  }
 
   /** Exposes queue depth to Prometheus at scrape time. */
   onModuleInit(): void {
@@ -81,16 +80,16 @@ export class QueueRagGateway implements RagGateway, OnModuleInit {
     };
   }
 
-  async search(request: SearchRequest): Promise<SearchResult> {
-    return this.rag.search(request);
+  async embed(text: string): Promise<Timed<number[]>> {
+    return this.reads.embed(text);
   }
 
-  async ask(question: string, topK: number): Promise<AskResult> {
-    return askWith(async (request) => this.rag.search(request), this.answers, question, topK);
+  async searchByVector(vector: readonly number[], topK: number): Promise<Timed<SearchHit[]>> {
+    return this.reads.searchByVector(vector, topK);
   }
 
   async stats(): Promise<StoreStats> {
-    return this.rag.stats();
+    return this.reads.stats();
   }
 
   async reset(): Promise<StoreStats> {

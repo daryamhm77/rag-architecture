@@ -5,8 +5,10 @@ import { chunkText } from '../dist/rag/chunker.js';
 import { fakeEmbeddings } from '../dist/rag/embeddings/embedding.provider.js';
 import { memoryStore } from '../dist/rag/vector-store/memory.store.js';
 import { cosineSimilarity } from '../dist/rag/vector-store/vector-store.js';
-import { buildPrompt } from '../dist/rag/llm/answer.service.js';
-import { parseAskBody, parseIngestBody } from '../dist/api/validation.js';
+import { buildPrompt } from '../dist/rag/llm/prompt.js';
+import { CircuitBreaker } from '../dist/rag/llm/circuit-breaker.js';
+import { fakeChat } from '../dist/rag/llm/llm.provider.js';
+import { parseAskBody, parseIngestBody, parseVectorSearchBody } from '../dist/api/validation.js';
 
 describe('chunkText', () => {
   it('keeps short text in one chunk', () => {
@@ -75,5 +77,39 @@ describe('prompt and validation', () => {
     assert.throws(() => parseAskBody({ question: 'x', topK: 99 }));
     assert.equal(parseAskBody({ question: ' hi ' }).question, 'hi');
     assert.equal(parseIngestBody({ text: 'abc' }).title, 'untitled');
+    assert.equal(parseAskBody({ question: 'q', cache: false }).useCache, false);
+    assert.deepEqual(parseIngestBody({ text: 'abc', chunking: { size: 300, overlap: 30 } }).chunking, { size: 300, overlap: 30 });
+    assert.throws(() => parseIngestBody({ text: 'abc', chunking: { size: 10 } }));
+    assert.throws(() => parseVectorSearchBody({ vector: [] }));
+  });
+});
+
+describe('circuit breaker', () => {
+  it('opens after N failures, half-opens after the cool-down, closes on success', () => {
+    let now = 0;
+    const breaker = new CircuitBreaker(2, 1000, () => now);
+    breaker.recordFailure();
+    assert.equal(breaker.state, 'closed');
+    breaker.recordFailure();
+    assert.equal(breaker.state, 'open');
+    assert.equal(breaker.canPass(), false);
+    now = 1000;
+    assert.equal(breaker.state, 'half-open');
+    breaker.recordFailure();
+    assert.equal(breaker.state, 'open', 'a failed trial re-opens the circuit');
+    now = 2000;
+    breaker.recordSuccess();
+    assert.equal(breaker.state, 'closed');
+  });
+});
+
+describe('fake LLM', () => {
+  it('streams the same text it completes', async () => {
+    const llm = fakeChat(0, 0);
+    const messages = buildPrompt('q', [{ id: '1', documentId: 'd', title: 'T', chunkIndex: 0, content: 'hello world', score: 1 }]);
+    const { text } = await llm.complete(messages);
+    let streamed = '';
+    for await (const part of llm.stream(messages)) if (part.kind === 'token') streamed += part.text;
+    assert.equal(streamed, text);
   });
 });
