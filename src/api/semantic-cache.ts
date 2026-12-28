@@ -61,25 +61,36 @@ export class SemanticCache {
     return config.cache.enabled;
   }
 
+  /**
+   * One pass over the entries, no allocation per entry: this runs on every
+   * question, so it must stay far cheaper than the LLM call it saves.
+   * Expired entries are skipped here and dropped on the next store.
+   */
   lookup(vector: readonly number[], topK: number): CacheHit | null {
-    const now = Date.now();
-    const ttlMs = config.cache.ttlSeconds * MS_PER_SECOND;
-    this.entries = this.entries.filter((entry) => now - entry.createdAt < ttlMs);
-    const best = this.entries
-      .filter((entry) => entry.topK === topK)
-      .map((entry) => ({ entry, similarity: cosineSimilarity(vector, entry.vector) }))
-      .reduce<{ entry: CacheEntry; similarity: number } | null>(
-        (top, candidate) => (!top || candidate.similarity > top.similarity ? candidate : top),
-        null,
-      );
+    const oldest = Date.now() - config.cache.ttlSeconds * MS_PER_SECOND;
+    const best = this.entries.reduce<{ entry: CacheEntry; similarity: number } | null>((top, entry) => {
+      if (entry.topK !== topK || entry.createdAt < oldest) return top;
+      const similarity = cosineSimilarity(vector, entry.vector);
+      return !top || similarity > top.similarity ? { entry, similarity } : top;
+    }, null);
     const hit = best && best.similarity >= config.cache.similarity ? best : null;
     this.record(hit ? 'hit' : 'miss');
     return hit ? { answer: hit.entry.answer, similarity: hit.similarity, question: hit.entry.question } : null;
   }
 
+  /**
+   * Adds an answer, replacing any entry for an equivalent question: concurrent
+   * misses for the same question would otherwise fill the cache with copies
+   * and make every later lookup slower.
+   */
   store(vector: readonly number[], question: string, topK: number, answer: AskResult): void {
-    const entry: CacheEntry = { vector, question, topK, answer, createdAt: Date.now() };
-    this.entries = [...this.entries, entry].slice(-config.cache.maxEntries);
+    const now = Date.now();
+    const oldest = now - config.cache.ttlSeconds * MS_PER_SECOND;
+    const kept = this.entries.filter(
+      (entry) => entry.createdAt >= oldest && !(entry.topK === topK && cosineSimilarity(vector, entry.vector) >= config.cache.similarity),
+    );
+    const entry: CacheEntry = { vector, question, topK, answer, createdAt: now };
+    this.entries = [...kept, entry].slice(-config.cache.maxEntries);
   }
 
   clear(): void {

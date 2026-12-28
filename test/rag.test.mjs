@@ -113,3 +113,25 @@ describe('fake LLM', () => {
     assert.equal(streamed, text);
   });
 });
+
+describe('semantic cache', async () => {
+  const { SemanticCache } = await import('../dist/api/semantic-cache.js');
+  const { MetricsService } = await import('../dist/common/metrics.service.js');
+  const answer = (text) => ({ answer: text, sources: [], timings: {}, model: 'fake', cached: false, usage: { promptTokens: 0, completionTokens: 0 }, costUsd: 0, fallbacks: [] });
+  const newCache = () => new SemanticCache(new MetricsService('monolith', 'monolith'));
+
+  it('returns a stored answer for the same question and misses an unrelated one', () => {
+    const cache = newCache();
+    cache.store([1, 0, 0], 'q', 4, answer('a'));
+    assert.equal(cache.lookup([1, 0, 0], 4)?.answer.answer, 'a');
+    assert.equal(cache.lookup([0, 1, 0], 4), null);
+    assert.equal(cache.lookup([1, 0, 0], 8), null, 'a different topK is a different question');
+  });
+
+  it('keeps one entry per question when the same question is stored repeatedly', () => {
+    const cache = newCache();
+    Array.from({ length: 50 }).forEach((_, i) => cache.store([1, 0, 0], 'q', 4, answer(`a${i}`)));
+    assert.equal(cache.stats().entries, 1);
+    assert.equal(cache.lookup([1, 0, 0], 4)?.answer.answer, 'a49', 'the newest answer wins');
+  });
+});
